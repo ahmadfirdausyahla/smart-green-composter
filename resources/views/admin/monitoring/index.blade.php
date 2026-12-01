@@ -23,7 +23,7 @@
                     <option value="">-- Pilih Unit Komposter --</option>
                     @foreach ($devices as $dev)
                         <option value="{{ $dev->id }}" {{ $selectedDevice && $selectedDevice->id === $dev->id ? 'selected' : '' }}>
-                            {{ $dev->device_code }} — RT {{ $dev->neighborhood->rt_number ?? '-' }}/RW {{ $dev->neighborhood->rw_number ?? '-' }} ({{ $dev->current_status->label() }})
+                            {{ $dev->device_code }} â€” RT {{ $dev->neighborhood->rt_number ?? '-' }}/RW {{ $dev->neighborhood->rw_number ?? '-' }} ({{ $dev->current_status->label() }})
                         </option>
                     @endforeach
                 </select>
@@ -76,8 +76,8 @@
                 </div>
                 <div class="min-w-0">
                     <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Status Operasi</div>
-                    <div class="text-sm font-bold text-slate-900">{{ $selectedDevice->current_status->label() }}</div>
-                    <div class="text-[11px] text-slate-500">
+                    <div id="live-status-label" class="text-sm font-bold text-slate-900">{{ $selectedDevice->current_status->label() }}</div>
+                    <div id="live-heartbeat" class="text-[11px] text-slate-500">
                         Heartbeat: {{ $selectedDevice->last_heartbeat_at ? $selectedDevice->last_heartbeat_at->diffForHumans() : 'Belum Terhubung' }}
                     </div>
                 </div>
@@ -91,7 +91,7 @@
                 </div>
                 <div class="min-w-0">
                     <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Kesehatan Perangkat</div>
-                    <div class="text-sm font-bold text-slate-900">{{ $selectedDevice->health_status->label() }}</div>
+                    <div id="live-health-label" class="text-sm font-bold text-slate-900">{{ $selectedDevice->health_status->label() }}</div>
                     <div class="text-[11px] text-slate-500">Failsafe ESP32 Aktif</div>
                 </div>
             </div>
@@ -127,15 +127,26 @@
                         </p>
                     </div>
 
-                    <!-- Request Permission Form -->
-                    <form method="POST" action="{{ route('admin.monitoring.request-permission', $selectedDevice->id) }}" class="flex items-center gap-2">
+                    <!-- Request Permission Form (Pilih Alat & Waktu Preset/Custom) -->
+                    <form method="POST" action="{{ route('admin.monitoring.request-permission', $selectedDevice->id) }}" class="flex flex-wrap items-center gap-2">
                         @csrf
                         <input type="hidden" name="action_type" value="run_machine">
+                        @if ($devices->count() > 1)
+                            <select name="device_id" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none">
+                                @foreach ($devices as $dOpt)
+                                    <option value="{{ $dOpt->id }}" {{ $dOpt->id === $selectedDevice->id ? 'selected' : '' }}>
+                                        Alat: {{ $dOpt->device_code }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        @endif
                         <select name="duration_minutes" class="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none">
                             <option value="60">Izin 60 Menit</option>
                             <option value="120">Izin 120 Menit</option>
                             <option value="240">Izin 4 Jam Penuh</option>
                         </select>
+                        <input type="number" name="custom_duration_minutes" min="15" max="480" placeholder="Custom (mnt)"
+                            class="w-28 rounded-xl border border-amber-300 bg-white px-2.5 py-2 text-xs font-mono-numeric text-slate-800 focus:outline-none">
                         <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition shadow-xs">
                             Ajukan Izin Kontrol
                         </button>
@@ -162,14 +173,24 @@
             
             <!-- INSTRUMENT 1: DUAL TELEMETRY GAUGES (Col-Span 2) -->
             <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
-                <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-slate-100">
                     <div>
                         <h2 class="text-sm font-bold text-slate-900 tracking-tight">Instrumen Telemetri Sensor Aktual</h2>
-                        <p class="text-xs text-slate-500">Data live dari sensor DHT22 & LoadCell HX711 (ESP32)</p>
+                        <p class="text-xs text-slate-500">Data live dari sensor MAX6675 & LoadCell HX711 (ESP32)</p>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span class="text-xs font-semibold text-slate-700">Polling Aktif (5s)</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @php
+                            $isOnline = $selectedDevice->last_heartbeat_at && $selectedDevice->last_heartbeat_at->diffInMinutes(now()) < 10;
+                            $isMockMode = strtolower(config('services.iot.driver', 'mock')) === 'mock';
+                            $initSensorStatus = is_array($latestReading?->sensor_status ?? null) ? $latestReading->sensor_status : [];
+                        @endphp
+                        <span id="live-source-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full {{ $isMockMode ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200' }}">
+                            {{ $isMockMode ? 'Simulasi (Mock)' : 'Live IoT API' }}
+                        </span>
+                        <span id="live-conn-badge" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full {{ $isOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600' }}">
+                            <span id="live-conn-dot" class="w-2 h-2 rounded-full {{ $isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400' }}"></span>
+                            <span id="live-conn-text">{{ $isOnline ? 'Online (Polling 5s)' : 'Offline' }}</span>
+                        </span>
                     </div>
                 </div>
 
@@ -190,9 +211,9 @@
                         @endphp
                         <div class="my-6 text-center">
                             <div class="text-5xl font-black text-slate-900 font-mono-numeric tracking-tight">
-                                {{ number_format($selectedDevice->current_temperature, 1) }}<span class="text-2xl text-slate-400 font-medium ml-1">°C</span>
+                                <span id="live-temp">{{ number_format($selectedDevice->current_temperature, 1) }}</span><span class="text-2xl text-slate-400 font-medium ml-1">Â°C</span>
                             </div>
-                            <div class="text-xs text-slate-500 mt-2">Batas Suhu: {{ number_format($minTemp, 0) }}°C s/d {{ number_format($maxTemp, 0) }}°C</div>
+                            <div class="text-xs text-slate-500 mt-2">Batas Suhu: {{ number_format($minTemp, 0) }}Â°C s/d {{ number_format($maxTemp, 0) }}Â°C</div>
                         </div>
 
                         <!-- Progress Bar Arc -->
@@ -201,13 +222,13 @@
                                 $tempPct = min(100, max(0, ($selectedDevice->current_temperature / 70) * 100));
                             @endphp
                             <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden p-0.5">
-                                <div class="h-2 rounded-full transition-all duration-500 {{ $selectedDevice->current_temperature > $maxTemp ? 'bg-rose-600' : ($selectedDevice->current_temperature > 50 ? 'bg-amber-500' : 'bg-emerald-600') }}"
+                                <div id="live-temp-bar" class="h-2 rounded-full transition-all duration-500 {{ $selectedDevice->current_temperature > $maxTemp ? 'bg-rose-600' : ($selectedDevice->current_temperature > 50 ? 'bg-amber-500' : 'bg-emerald-600') }}"
                                     style="width: {{ $tempPct }}%"></div>
                             </div>
                             <div class="flex justify-between text-[10px] text-slate-400 font-mono-numeric mt-1.5">
-                                <span>Min: {{ number_format($minTemp, 0) }}°C</span>
-                                <span>Max: {{ number_format($maxTemp, 0) }}°C</span>
-                                <span>Cutoff: {{ number_format($cutoffTemp, 0) }}°C</span>
+                                <span>Min: {{ number_format($minTemp, 0) }}Â°C</span>
+                                <span>Max: {{ number_format($maxTemp, 0) }}Â°C</span>
+                                <span>Cutoff: {{ number_format($cutoffTemp, 0) }}Â°C</span>
                             </div>
                         </div>
                     </div>
@@ -223,25 +244,62 @@
 
                         <div class="my-6 text-center">
                             <div class="text-5xl font-black text-slate-900 font-mono-numeric tracking-tight">
-                                {{ number_format($selectedDevice->current_weight, 1) }}<span class="text-2xl text-slate-400 font-medium ml-1">Kg</span>
+                                <span id="live-weight">{{ number_format($selectedDevice->current_weight, 2) }}</span><span class="text-2xl text-slate-400 font-medium ml-1">Kg</span>
                             </div>
-                            <div class="text-xs text-slate-500 mt-2">Kapasitas Maksimal Tabung: 50.0 Kg</div>
+                            <div class="text-xs text-slate-500 mt-2">Kapasitas Maksimal Tabung: 5.0 Kg / Liter</div>
                         </div>
 
                         <!-- Progress Bar Arc -->
                         <div>
                             @php
-                                $weightPct = min(100, max(0, ($selectedDevice->current_weight / 50) * 100));
+                                $weightPct = min(100, max(0, ($selectedDevice->current_weight / 5) * 100));
                             @endphp
                             <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden p-0.5">
-                                <div class="bg-blue-600 h-2 rounded-full transition-all duration-500" style="width: {{ $weightPct }}%"></div>
+                                <div id="live-weight-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-500" style="width: {{ $weightPct }}%"></div>
                             </div>
                             <div class="flex justify-between text-[10px] text-slate-400 font-mono-numeric mt-1.5">
-                                <span>0 Kg (Kosong)</span>
-                                <span>Terisi {{ round($weightPct) }}%</span>
-                                <span>Max 50 Kg</span>
+                                <span>0 L (Kosong)</span>
+                                <span id="live-weight-pct">Terisi {{ round($weightPct) }}%</span>
+                                <span>Max 5 Liter</span>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- LIVE IoT Status Row: Motor, Pemanas, Timer -->
+                <div class="mt-5 grid grid-cols-3 gap-3">
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Dinamo Motor</div>
+                        <div id="live-motor-state" class="text-sm font-bold font-mono-numeric {{ ($latestReading?->motor_running ?? false) ? 'text-emerald-700' : 'text-slate-400' }}">
+                            {{ ($latestReading?->motor_running ?? false) ? 'ON ✔' : 'OFF' }}
+                        </div>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Pemanas</div>
+                        <div id="live-heater-state" class="text-sm font-bold font-mono-numeric {{ ($latestReading?->heater_running ?? false) ? 'text-orange-600' : 'text-slate-400' }}">
+                            {{ ($latestReading?->heater_running ?? false) ? 'ON ✔' : 'OFF' }}
+                        </div>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Sisa Waktu</div>
+                        @php
+                            $tInit = (int) ($latestReading?->timer_remaining_sec ?? 0);
+                            $tFmt = sprintf('%02d:%02d:%02d', intdiv($tInit, 3600), intdiv($tInit % 3600, 60), $tInit % 60);
+                        @endphp
+                        <div id="live-timer-remaining" class="text-sm font-bold font-mono-numeric text-slate-800">{{ $tFmt }}</div>
+                    </div>
+                </div>
+
+                <!-- LIVE ESP32 Sensor Diagnostics & Phase -->
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]">
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-semibold text-slate-500">Tahap ESP32:</span>
+                        <span id="live-system-state" class="font-bold text-slate-800">{{ $initSensorStatus['system_state'] ?? 'Menunggu Data' }}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 font-mono-numeric">
+                        <span>Suhu: <strong id="live-sensor-tc" class="{{ ($initSensorStatus['thermocouple'] ?? 'OK') === 'FAULT' ? 'text-rose-600' : 'text-emerald-700' }}">{{ $initSensorStatus['thermocouple'] ?? '-' }}</strong></span>
+                        <span>Timbangan: <strong id="live-sensor-lc" class="{{ ($initSensorStatus['load_cell'] ?? 'OK') === 'NOT_READY' ? 'text-amber-600' : 'text-emerald-700' }}">{{ $initSensorStatus['load_cell'] ?? '-' }}</strong></span>
+                        <span>RTC: <strong id="live-sensor-rtc" class="{{ ($initSensorStatus['rtc'] ?? 'OK') === 'FAULT' ? 'text-rose-600' : 'text-emerald-700' }}">{{ $initSensorStatus['rtc'] ?? '-' }}</strong></span>
                     </div>
                 </div>
 
@@ -251,7 +309,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <div class="leading-relaxed">
-                        <strong>Prosedur Keselamatan Industri:</strong> ESP32 menjalankan timer lokal dan proteksi suhu fisik secara otonom. Jika suhu mencapai <strong>70°C</strong> atau sensor disconnect, mesin akan melakukan pemadaman darurat seketika tanpa bergantung pada koneksi internet.
+                        <strong>Prosedur Keselamatan Industri:</strong> ESP32 menjalankan timer lokal dan proteksi suhu fisik secara otonom. Jika suhu mencapai <strong>70Â°C</strong> atau sensor disconnect, mesin akan melakukan pemadaman darurat seketika tanpa bergantung pada koneksi internet.
                     </div>
                 </div>
             </div>
@@ -264,7 +322,16 @@
                         <p class="text-xs text-slate-500">Antarmuka eksekusi perintah motor & timer</p>
                     </div>
 
-                    @if ($hasControlAccess)
+                    @php
+                        $isDamaged = $selectedDevice->health_status !== \App\Enums\DeviceHealthStatus::HEALTHY
+                            || $selectedDevice->current_status === \App\Enums\DeviceStatus::CRITICAL;
+                    @endphp
+
+                    @if ($isDamaged)
+                        <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 mb-3">
+                            <strong>ALAT RUSAK / TIDAK DAPAT DIGUNAKAN:</strong> Perangkat sedang memiliki laporan kerusakan aktif. Selesaikan laporan di menu Kondisi Alat untuk mengaktifkan kembali.
+                        </div>
+                    @elseif ($hasControlAccess)
                         <div class="space-y-4">
                             <!-- Power Action Buttons -->
                             <div class="grid grid-cols-2 gap-3">
@@ -321,20 +388,23 @@
                             </form>
 
                             <!-- Temperature Upper & Lower Threshold Form -->
-                            <form method="POST" action="{{ route('admin.monitoring.send-command', $selectedDevice->id) }}" class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-2.5">
+                            <form method="POST" action="{{ route('admin.monitoring.send-command', $selectedDevice->id) }}"
+                                onsubmit="return validateMaxTempLimit(this)"
+                                class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-2.5">
                                 @csrf
                                 <input type="hidden" name="command_type" value="SET_TEMP_LIMIT">
-                                <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">Atur Batas Suhu (°C)</label>
+                                <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">Atur Batas Suhu (Â°C, Maks 70Â°C)</label>
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
-                                        <span class="block text-[10px] text-slate-500 mb-1">Batas Bawah (°C)</span>
+                                        <span class="block text-[10px] text-slate-500 mb-1">Batas Bawah (Â°C)</span>
                                         <input type="number" step="0.5" min="10" max="45" name="min_temp"
                                             value="{{ number_format($selectedDevice->configuration->min_temp_limit ?? 20, 1, '.', '') }}" required
                                             class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 font-mono-numeric focus:outline-none focus:border-emerald-600">
                                     </div>
                                     <div>
-                                        <span class="block text-[10px] text-slate-500 mb-1">Batas Atas (°C)</span>
-                                        <input type="number" step="0.5" min="40" max="70" name="max_temp"
+                                        <span class="block text-[10px] text-slate-500 mb-1">Batas Atas (Â°C)</span>
+                                        <input type="number" step="0.5" min="40" name="max_temp" id="input-max-temp"
+                                            oninput="checkTempAbove70(this)"
                                             value="{{ number_format($selectedDevice->configuration->max_temp_limit ?? 65, 1, '.', '') }}" required
                                             class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 font-mono-numeric focus:outline-none focus:border-emerald-600">
                                     </div>
@@ -410,8 +480,8 @@
                     @forelse ($recentSessions as $sess)
                         <div class="py-2.5 flex items-center justify-between">
                             <div>
-                                <div class="font-bold text-slate-900 font-mono-numeric">Awal: {{ number_format($sess->initial_weight, 1) }} Kg → Akhir: {{ number_format($sess->final_weight, 1) }} Kg</div>
-                                <div class="text-[11px] text-slate-500">{{ $sess->started_at->translatedFormat('d M Y, H:i') }} • Oleh: {{ $sess->operator->name ?? 'Petugas' }}</div>
+                                <div class="font-bold text-slate-900 font-mono-numeric">Awal: {{ number_format($sess->initial_weight, 1) }} Kg â†’ Akhir: {{ number_format($sess->final_weight, 1) }} Kg</div>
+                                <div class="text-[11px] text-slate-500">{{ $sess->started_at->translatedFormat('d M Y, H:i') }} â€¢ Oleh: {{ $sess->operator->name ?? 'Petugas' }}</div>
                             </div>
                             <div class="text-right">
                                 <span class="font-bold text-emerald-700 font-mono-numeric">-{{ number_format($sess->weight_reduction_kg, 1) }} Kg</span>
@@ -471,7 +541,7 @@
                             <div class="py-2.5 flex items-center justify-between">
                                 <div>
                                     <div class="font-bold text-slate-900 font-mono-numeric">
-                                        {{ $mySess->device->device_code ?? '-' }} • Bobot Awal: {{ number_format($mySess->initial_weight, 1) }} Kg
+                                        {{ $mySess->device->device_code ?? '-' }} â€¢ Bobot Awal: {{ number_format($mySess->initial_weight, 1) }} Kg
                                     </div>
                                     <div class="text-[10px] text-slate-500">
                                         {{ $mySess->started_at ? $mySess->started_at->translatedFormat('d M Y, H:i') : '-' }} &bull; Durasi: {{ $mySess->actual_duration_minutes ?? 240 }} mnt
@@ -497,4 +567,182 @@
         @endif
     @endif
 
+    @if ($selectedDevice)
+        <script>
+            function sendWebPushNotification(title, body) {
+                if (!('Notification' in window)) return;
+                if (Notification.permission === 'granted') {
+                    new Notification(title, { body });
+                } else if (Notification.permission !== 'denied') {
+                    Notification.requestPermission().then(function (perm) {
+                        if (perm === 'granted') {
+                            new Notification(title, { body });
+                        }
+                    });
+                }
+            }
+
+            function checkTempAbove70(inputEl) {
+                const val = parseFloat(inputEl.value);
+                if (!isNaN(val) && val > 70) {
+                    inputEl.value = 70;
+                    sendWebPushNotification(
+                        'Peringatan Batas Suhu (> 70Â°C)',
+                        'Batas suhu maksimal tidak boleh melebihi 70Â°C. Silakan atur suhu â‰¤ 70Â°C.'
+                    );
+                    alert('Batas suhu atas tidak boleh lebih dari 70Â°C! Nilai dikembalikan ke 70Â°C.');
+                }
+            }
+
+            function validateMaxTempLimit(form) {
+                const maxInput = form.querySelector('#input-max-temp');
+                const val = parseFloat(maxInput.value);
+                if (isNaN(val) || val > 70) {
+                    sendWebPushNotification(
+                        'Peringatan Batas Suhu (> 70Â°C)',
+                        'Gagal menyimpan: batas suhu tidak boleh melebihi 70Â°C.'
+                    );
+                    alert('Batas suhu atas tidak boleh melebihi 70Â°C!');
+                    maxInput.value = 70;
+                    return false;
+                }
+                return true;
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                if ('Notification' in window && Notification.permission === 'default') {
+                    Notification.requestPermission();
+                }
+
+                @if (session('power_on_started'))
+                    sendWebPushNotification(
+                        'Mesin Komposter Aktif',
+                        'Perangkat {{ session('power_on_started') }} sekarang aktif beroperasi.'
+                    );
+                @endif
+
+                let timerWarningSent = false;
+                const telemetryUrl = "{{ route('admin.monitoring.telemetry', $selectedDevice->id) }}";
+
+                setInterval(function () {
+                    fetch(telemetryUrl, { headers: { 'Accept': 'application/json' } })
+                        .then(res => res.ok ? res.json() : null)
+                        .then(data => {
+                            if (!data) return;
+                            const tempEl = document.getElementById('live-temp');
+                            const weightEl = document.getElementById('live-weight');
+                            const statusEl = document.getElementById('live-status-label');
+                            const healthEl = document.getElementById('live-health-label');
+                            const hbEl = document.getElementById('live-heartbeat');
+                            const tempBar = document.getElementById('live-temp-bar');
+                            const weightBar = document.getElementById('live-weight-bar');
+                            const weightPctEl = document.getElementById('live-weight-pct');
+
+                            if (tempEl) tempEl.textContent = data.temperature;
+                            if (weightEl) weightEl.textContent = data.weight;
+                            if (statusEl) statusEl.textContent = data.status_label;
+                            if (healthEl) healthEl.textContent = data.health_label;
+                            if (hbEl) hbEl.textContent = 'Heartbeat: ' + data.last_heartbeat;
+
+                            const connBadge = document.getElementById('live-conn-badge');
+                            const connDot = document.getElementById('live-conn-dot');
+                            const connText = document.getElementById('live-conn-text');
+                            if (connBadge && connDot && connText) {
+                                const online = data.connection_status === 'online';
+                                connBadge.className = 'inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full ' + (online ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600');
+                                connDot.className = 'w-2 h-2 rounded-full ' + (online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400');
+                                connText.textContent = online ? 'Online (Polling 5s)' : 'Offline';
+                            }
+
+                            const sysStateEl = document.getElementById('live-system-state');
+                            if (sysStateEl && data.system_state) {
+                                sysStateEl.textContent = data.system_state;
+                            }
+                            if (data.sensor_status) {
+                                const tcEl = document.getElementById('live-sensor-tc');
+                                const lcEl = document.getElementById('live-sensor-lc');
+                                const rtcEl = document.getElementById('live-sensor-rtc');
+                                if (tcEl && data.sensor_status.thermocouple) {
+                                    tcEl.textContent = data.sensor_status.thermocouple;
+                                    tcEl.className = data.sensor_status.thermocouple === 'FAULT' ? 'text-rose-600' : 'text-emerald-700';
+                                }
+                                if (lcEl && data.sensor_status.load_cell) {
+                                    lcEl.textContent = data.sensor_status.load_cell;
+                                    lcEl.className = data.sensor_status.load_cell === 'NOT_READY' ? 'text-amber-600' : 'text-emerald-700';
+                                }
+                                if (rtcEl && data.sensor_status.rtc) {
+                                    rtcEl.textContent = data.sensor_status.rtc;
+                                    rtcEl.className = data.sensor_status.rtc === 'FAULT' ? 'text-rose-600' : 'text-emerald-700';
+                                }
+                            }
+
+                            // Motor, Heater, Timer dari sensor_readings
+                            const motorEl = document.getElementById('live-motor-state');
+                            const heaterEl = document.getElementById('live-heater-state');
+                            const timerEl = document.getElementById('live-timer-remaining');
+                            if (motorEl) {
+                                motorEl.textContent = data.motor_running ? 'ON ✔' : 'OFF';
+                                motorEl.className = 'text-sm font-bold font-mono-numeric ' + (data.motor_running ? 'text-emerald-700' : 'text-slate-400');
+                            }
+                            if (heaterEl) {
+                                heaterEl.textContent = data.heater_running ? 'ON ✔' : 'OFF';
+                                heaterEl.className = 'text-sm font-bold font-mono-numeric ' + (data.heater_running ? 'text-orange-600' : 'text-slate-400');
+                            }
+                            if (timerEl) {
+                                const tsec = parseInt(data.timer_remaining_sec) || 0;
+                                const h = Math.floor(tsec / 3600);
+                                const m = Math.floor((tsec % 3600) / 60);
+                                const s = tsec % 60;
+                                timerEl.textContent = String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+                            }
+
+                            if (tempBar) {
+                                const tPct = Math.min(100, Math.max(0, (parseFloat(data.temperature) / 70) * 100));
+                                tempBar.style.width = tPct + '%';
+                            }
+                            if (weightBar) {
+                                const wPct = Math.min(100, Math.max(0, (parseFloat(data.weight) / 5) * 100));
+                                weightBar.style.width = wPct + '%';
+                                if (weightPctEl) weightPctEl.textContent = 'Terisi ' + Math.round(wPct) + '%';
+                            }
+
+                            if (data.status === 'running' && data.timer_remaining_sec > 0 && data.timer_remaining_sec <= 300 && !timerWarningSent) {
+                                timerWarningSent = true;
+                                sendWebPushNotification(
+                                    'Pengingat Waktu Komposter',
+                                    'Waktu pengolahan perangkat ' + data.device_code + ' hampir habis (â‰¤ 5 menit).'
+                                );
+                            }
+                        })
+                        .catch(() => {});
+                }, 5000);
+
+                @if ($user->isAdminLapangan() && $todaySchedules->isNotEmpty())
+                    const schedules = @json($todaySchedules->map(fn($s) => ['start_time' => $s->start_time, 'notes' => $s->notes]));
+                    const notifiedSchedules = new Set();
+
+                    function checkScheduleReminder() {
+                        const now = new Date();
+                        schedules.forEach((sched, idx) => {
+                            if (notifiedSchedules.has(idx)) return;
+                            const parts = sched.start_time.split(':');
+                            const schedTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0]), parseInt(parts[1]), 0);
+                            const diffMin = (schedTime - now) / 60000;
+                            if (diffMin >= 0 && diffMin <= 5) {
+                                notifiedSchedules.add(idx);
+                                sendWebPushNotification(
+                                    'Pengingat Jadwal Operator',
+                                    'Jadwal piket Anda hari ini dimulai dalam ' + Math.ceil(diffMin) + ' menit (' + sched.start_time.slice(0, 5) + ' WIB).'
+                                );
+                            }
+                        });
+                    }
+                    checkScheduleReminder();
+                    setInterval(checkScheduleReminder, 30000);
+                @endif
+            });
+        </script>
+    @endif
+
 </x-admin-layout>
+

@@ -32,11 +32,8 @@
         <!-- Logo & Platform Info -->
         <div class="h-16 px-5 border-b border-slate-100 flex items-center justify-between">
             <a href="{{ route('public.home') }}" class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white shadow-xs">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                </div>
+                
+                      <img src="{{ asset('assets/logo.png') }}" alt="Logo" class="w-10 h-10 object-contain">
                 <div>
                     <span class="block text-sm font-bold text-slate-900 leading-none">Smart Green</span>
                     <span class="text-[10px] font-semibold text-emerald-700 tracking-wider">ZERO WASTE GREEN</span>
@@ -178,6 +175,17 @@
                     <span>Knowledge Base AI</span>
                 </a>
 
+                @if ($isMaster)
+                    <!-- 10b. Kelola Cerita & Berita Publik (Master Admin) -->
+                    <a href="{{ route('admin.articles.index') }}"
+                        class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.articles.*') ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900' }}">
+                        <svg class="w-4 h-4 {{ request()->routeIs('admin.articles.*') ? 'text-emerald-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+                        </svg>
+                        <span>Cerita & Berita</span>
+                    </a>
+                @endif
+
                 <!-- 11. Audit Log Sistem -->
                 <a href="{{ route('admin.audit-logs.index') }}"
                     class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.audit-logs.*') ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900' }}">
@@ -185,6 +193,16 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
                     <span>Audit Log</span>
+                </a>
+            @endif
+            @if (! $isLapangan)
+                <!-- 12. Manajemen Pengguna & Wilayah (Master Admin, Admin Kota, Admin RT/RW) -->
+                <a href="{{ route('admin.users.index') }}"
+                    class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.users.*') ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900' }}">
+                    <svg class="w-4 h-4 {{ request()->routeIs('admin.users.*') ? 'text-emerald-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span>Pengguna & Wilayah</span>
                 </a>
             @endif
         </nav>
@@ -260,20 +278,34 @@
         <!-- Flash Banners -->
         <div class="px-6 pt-5">
             @if (session('success'))
-                <div class="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-medium text-emerald-800 flex items-center gap-3 shadow-xs">
+                <div x-data="{ show: true }" x-show="show"
+                    class="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-medium text-emerald-800 flex items-center gap-3 shadow-xs">
                     <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                     </svg>
                     <div class="flex-1">{{ session('success') }}</div>
+                    <button type="button" @click="show = false" aria-label="Tutup notifikasi"
+                        class="p-1 rounded-lg text-emerald-700 hover:bg-emerald-100 transition shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
                 </div>
             @endif
 
             @if (session('error'))
-                <div class="mb-5 rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs font-medium text-rose-800 flex items-center gap-3 shadow-xs">
+                <div x-data="{ show: true }" x-show="show"
+                    class="mb-5 rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs font-medium text-rose-800 flex items-center gap-3 shadow-xs">
                     <svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <div class="flex-1">{{ session('error') }}</div>
+                    <button type="button" @click="show = false" aria-label="Tutup notifikasi"
+                        class="p-1 rounded-lg text-rose-700 hover:bg-rose-100 transition shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
                 </div>
             @endif
         </div>

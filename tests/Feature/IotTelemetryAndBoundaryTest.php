@@ -104,9 +104,11 @@ class IotTelemetryAndBoundaryTest extends TestCase
         $response = $this->withHeaders([
             'X-Device-Key' => $this->apiKey,
         ])->postJson('/api/v1/devices/telemetry', [
-            'temperature' => 72.0, // Above cutoff limit 70.0
-            'weight' => 20.0,
-            'motor_state' => true,
+            'temperature'         => 72.0, // Above critical_temp_cutoff 70.0
+            'weight'              => 20.0,
+            'motor_state'         => true,
+            'heater_state'        => true,
+            'timer_remaining_sec' => 3600,
         ]);
 
         $response->assertStatus(200);

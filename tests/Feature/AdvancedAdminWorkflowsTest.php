@@ -107,68 +107,55 @@ class AdvancedAdminWorkflowsTest extends TestCase
 
     public function test_master_admin_can_add_central_stock_and_allocate_to_city(): void
     {
-        // 1. Add Central Stock
-        $res1 = $this->actingAs($this->masterAdmin)->post('/admin/inventaris/central-stock', [
-            'model_name' => 'Smart Green Composter v1 Pro',
-            'quantity' => 20,
-            'notes' => 'Batch Pengadaan Awal',
-        ]);
-        $res1->assertRedirect();
+        // 1. Add Central Stock (1 Nama = 1 Alat Unik)
+        foreach (['SGC-TEST-01', 'SGC-TEST-02', 'SGC-TEST-03', 'SGC-TEST-04', 'SGC-TEST-05', 'SGC-TEST-06'] as $name) {
+            $res1 = $this->actingAs($this->masterAdmin)->post('/admin/inventaris/central-stock', [
+                'device_name' => $name,
+                'notes' => 'Batch Pengadaan Awal',
+            ]);
+            $res1->assertRedirect();
+            $this->assertDatabaseHas('devices', [
+                'device_code' => $name,
+                'city_id' => null,
+                'neighborhood_id' => null,
+            ]);
+        }
 
-        $this->assertDatabaseHas('device_inventories', [
-            'model_name' => 'Smart Green Composter v1 Pro',
-            'city_id' => null,
-            'central_stock' => 20,
-        ]);
-
-        // 2. Allocate to Kota Bogor
+        // 2. Allocate 5 random devices to Kota
         $res2 = $this->actingAs($this->masterAdmin)->post('/admin/inventaris/allocate-city', [
             'city_id' => $this->city->id,
-            'model_name' => 'Smart Green Composter v1 Pro',
             'quantity' => 5,
         ]);
         $res2->assertRedirect();
 
-        $this->assertDatabaseHas('device_inventories', [
-            'model_name' => 'Smart Green Composter v1 Pro',
-            'city_id' => null,
-            'central_stock' => 15, // 20 - 5
-        ]);
-
-        $this->assertDatabaseHas('device_inventories', [
-            'model_name' => 'Smart Green Composter v1 Pro',
-            'city_id' => $this->city->id,
-            'city_stock' => 5,
-        ]);
+        $this->assertEquals(5, \App\Models\Device::where('city_id', $this->city->id)->whereNull('neighborhood_id')->count());
+        $this->assertEquals(1, \App\Models\Device::whereNull('city_id')->whereNull('neighborhood_id')->count());
     }
 
     public function test_admin_kota_can_distribute_device_to_rtrw(): void
     {
-        // Give City 3 units in stock
-        DeviceInventory::create([
-            'model_name' => 'Smart Green Composter v1 Pro',
-            'city_id' => $this->city->id,
-            'city_stock' => 3,
-        ]);
+        // Give City 3 individual devices in stock
+        foreach (['SGC-KOTA-01', 'SGC-KOTA-02', 'SGC-KOTA-03'] as $idx => $code) {
+            \App\Models\Device::create([
+                'serial_number' => 'SN-KOTA-' . $idx,
+                'device_code' => $code,
+                'model_name' => $code,
+                'api_key' => \Illuminate\Support\Str::random(32),
+                'city_id' => $this->city->id,
+                'neighborhood_id' => null,
+            ]);
+        }
 
         $response = $this->actingAs($this->adminKota)->post('/admin/inventaris/distribute-rtrw', [
             'neighborhood_id' => $this->neighborhood->id,
-            'model_name' => 'Smart Green Composter v1 Pro',
+            'quantity' => 1,
         ]);
 
         $response->assertRedirect();
 
-        // City stock decrements to 2
-        $this->assertDatabaseHas('device_inventories', [
-            'city_id' => $this->city->id,
-            'city_stock' => 2,
-        ]);
-
-        // A new device is created and linked to the neighborhood
-        $this->assertDatabaseHas('devices', [
-            'city_id' => $this->city->id,
-            'neighborhood_id' => $this->neighborhood->id,
-        ]);
+        // City unassigned stock decrements to 2, and 1 device is linked to the neighborhood
+        $this->assertEquals(2, \App\Models\Device::where('city_id', $this->city->id)->whereNull('neighborhood_id')->count());
+        $this->assertEquals(1, \App\Models\Device::where('city_id', $this->city->id)->where('neighborhood_id', $this->neighborhood->id)->count());
     }
 
     public function test_admin_rtrw_can_submit_device_request_and_create_schedule(): void
@@ -231,10 +218,26 @@ class AdvancedAdminWorkflowsTest extends TestCase
         $this->assertDatabaseMissing('knowledge_documents', ['id' => $doc->id]);
     }
 
-    public function test_iot_simulator_page_renders_successfully(): void
+    public function test_user_management_page_renders_and_temp_above_70_is_blocked(): void
     {
-        $response = $this->actingAs($this->masterAdmin)->get('/admin/iot-simulator');
+        $response = $this->actingAs($this->masterAdmin)->get('/admin/pengguna');
         $response->assertStatus(200);
-        $response->assertSee('Simulator Mikrokontroler IoT ESP32');
+
+        $device = \App\Models\Device::create([
+            'serial_number' => 'SN-TEMP-TEST',
+            'device_code' => 'SGC-TEMP-01',
+            'model_name' => 'SGC-TEMP-01',
+            'api_key' => \Illuminate\Support\Str::random(32),
+            'city_id' => $this->city->id,
+            'neighborhood_id' => $this->neighborhood->id,
+        ]);
+
+        $tempRes = $this->actingAs($this->masterAdmin)->post("/admin/monitoring/{$device->id}/send-command", [
+            'command_type' => 'SET_TEMP_LIMIT',
+            'min_temp' => 25,
+            'max_temp' => 71,
+        ]);
+        $tempRes->assertRedirect();
+        $tempRes->assertSessionHas('error');
     }
 }

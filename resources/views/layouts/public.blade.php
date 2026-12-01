@@ -31,12 +31,8 @@
     <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
             <!-- Brand -->
-            <a href="{{ route('public.home') }}" class="flex items-center gap-2.5 group">
-                <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-xs group-hover:bg-emerald-700 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                </div>
+            <a href="{{ route('public.home') }}" class="flex items-center gap-2 group">
+                     <img src="{{ asset('assets/logo.png') }}" alt="Logo" class="w-10 h-10 object-contain">
                 <div>
                     <span class="block text-sm font-bold text-slate-900 leading-tight">Smart Green Composter</span>
                     <span class="text-[10px] font-semibold text-emerald-700 tracking-wider">ZERO WASTE GREEN</span>
@@ -62,7 +58,7 @@
 
             <!-- Action Buttons & Mobile Hamburger -->
             <div class="flex items-center gap-2.5">
-                @auth
+                <!-- @auth
                     <a href="{{ route('admin.monitoring.index') }}"
                         class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition">
                         Portal Admin
@@ -78,13 +74,13 @@
                     </a>
                 @endauth
 
-                <!-- Mobile Menu Button -->
-                <button @click="mobileMenu = !mobileMenu" class="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path x-show="!mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-                        <path x-show="mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
+                Mobile Menu Button -->
+                <!-- <button @click="mobileMenu = !mobileMenu" class="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition"> -->
+                    <!-- <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"> -->
+                        <!-- <path x-show="!mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /> -->
+                        <!-- <path x-show="mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /> -->
+                    <!-- </svg> -->
+                <!-- </button> -->
             </div>
         </div>
 

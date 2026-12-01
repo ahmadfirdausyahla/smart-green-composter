@@ -209,7 +209,7 @@ class DatabaseSeeder extends Seeder
             'serial_number' => 'SN-2026-BGR-001',
             'device_code' => 'SGC-BGR-001',
             'model_name' => 'Smart Green Composter v1 Pro',
-            'api_key' => Str::random(32),
+            'api_key' => 'k5A9jdPJ3POHWKtkO6fNTxAgYoPQpUk7',
             'city_id' => $bogor->id,
             'neighborhood_id' => $rt03rw05->id,
             'current_status' => DeviceStatus::IDLE,
@@ -514,5 +514,52 @@ class DatabaseSeeder extends Seeder
             'priority' => 'medium',
             'status' => 'open',
         ]);
+
+        // 16. SEED INITIAL PUBLIC STORIES / ARTICLES
+        $initialArticles = [
+            [
+                'title' => 'RT 03 Babakan Bogor Catat Reduksi Sampah Organik Lebih dari 70%',
+                'slug' => 'rt-03-babakan-bogor-catat-reduksi-sampah-organik-lebih-dari-70-persen',
+                'category' => 'Cerita Komunitas',
+                'location_label' => 'Kota Bogor',
+                'excerpt' => 'Penerapan mesin Smart Green Composter v1 Pro di wilayah RT 03 Babakan berhasil mengolah ratusan kilogram sisa makanan warga per minggu secara mandiri.',
+                'content' => "Warga RT 03 RW 05 Kelurahan Babakan, Kota Bogor berhasil menekan volume sampah organik rumah tangga yang dikirim ke TPS melalui pengoperasian unit Smart Green Composter v1 Pro.\n\nSetiap pagi, petugas lapangan menimbang sampah dapur terpilah menggunakan sensor LoadCell HX711 terkalibrasi sebelum memulai siklus pemanasan dan pencacahan selama 4 jam.\n\nData telemetri mencatat rata-rata penyusutan massa mencapai 68% hingga 72% dalam satu siklus pengolahan, menghasilkan kompos kering siap pakai untuk penghijauan lingkungan warga.",
+                'days_ago' => 9,
+            ],
+            [
+                'title' => 'Uji Ketahanan Failsafe Suhu ESP32 Lulus Standar Operasional',
+                'slug' => 'uji-ketahanan-failsafe-suhu-esp32-lulus-standar-operasional',
+                'category' => 'Teknologi IoT',
+                'location_label' => 'Tim R&D IoT',
+                'excerpt' => 'Mekanisme pemutusan darurat lokal (Hardware Cutoff) pada suhu 70°C bekerja konsisten tanpa tergantung stabilitas koneksi internet.',
+                'content' => "Keamanan operasional merupakan prioritas utama pada perangkat Smart Green Composter. Pengujian menyeluruh terhadap modul mikrokontroler ESP32 dan sensor termokopel MAX6675 menunjukkan sistem proteksi lokal berjalan stabil.\n\nApabila suhu ruang reaktor melampaui ambang batas aman atau sensor mengalami gangguan pembacaan lebih dari 10 detik, Solid State Relay (SSR) pemanas otomatis diputus oleh firmware lokal.\n\nStatus kejadian darurat kemudian disinkronkan ke dashboard monitoring admin untuk tindakan inspeksi oleh petugas lapangan.",
+                'days_ago' => 15,
+            ],
+            [
+                'title' => 'Panduan Pemilahan Sampah Dapur untuk Warga Perumahan',
+                'slug' => 'panduan-pemilahan-sampah-dapur-untuk-warga-perumahan',
+                'category' => 'Edukasi Warga',
+                'location_label' => 'Edukasi Publik',
+                'excerpt' => 'Mengenal jenis sampah organik yang ideal untuk mesin komposter dan jenis limbah yang harus dihindari guna menjaga kualitas kompos akhir.',
+                'content' => "Kualitas hasil kompos serta keawetan bilah pencacah mesin sangat bergantung pada kedisiplinan pemilahan sampah di tingkat rumah tangga.\n\nSampah yang ideal meliputi sisa sayuran, kulit buah lunak, ampas kopi, sisa nasi, serta daun kering dalam ukuran wajar. Sebaliknya, tulang keras, plastik, logam, kaca, dan minyak jelantah berlebih tidak boleh dimasukkan ke dalam tabung reaktor.\n\nMelalui sosialisasi rutin bersama pengurus RT/RW, warga diajak menggunakan wadah terpisah khusus organik sebelum disetorkan ke titik komposter.",
+                'days_ago' => 22,
+            ],
+        ];
+
+        foreach ($initialArticles as $item) {
+            Article::firstOrCreate(
+                ['slug' => $item['slug']],
+                [
+                    'title' => $item['title'],
+                    'category' => $item['category'],
+                    'location_label' => $item['location_label'],
+                    'excerpt' => $item['excerpt'],
+                    'content' => $item['content'],
+                    'author_id' => $masterAdmin->id,
+                    'is_published' => true,
+                    'published_at' => now()->subDays($item['days_ago']),
+                ]
+            );
+        }
     }
 }

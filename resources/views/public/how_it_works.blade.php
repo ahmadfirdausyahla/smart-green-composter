@@ -1,12 +1,12 @@
 <x-public-layout title="Cara Kerja Mesin & Pengolahan — Smart Green Composter">
 
     <!-- Header Section -->
-    <section class="bg-gradient-to-b from-emerald-50/70 via-white to-white py-14 border-b border-slate-100">
+    <section class="bg-white py-14 border-b border-[#E6EBE7]">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 mb-3">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#16834A] mb-3">
                 Proses Terstruktur 4 Tahap
-            </span>
-            <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">
+            </p>
+            <h1 class="text-3xl font-extrabold text-[#17251D] tracking-tight">
                 Cara Kerja Smart Green Composter
             </h1>
             <p class="mt-3 text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
@@ -21,7 +21,7 @@
             <div class="relative border-l-2 border-emerald-200 ml-4 md:ml-32 space-y-12">
                 <!-- Step 1 -->
                 <div class="relative pl-8 md:pl-10">
-                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center border-4 border-white shadow-xs">
+                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-md bg-white text-[#16834A] font-mono-numeric font-bold text-xs flex items-center justify-center border border-[#16834A]">
                         1
                     </div>
                     <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-6">
@@ -39,7 +39,7 @@
 
                 <!-- Step 2 -->
                 <div class="relative pl-8 md:pl-10">
-                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center border-4 border-white shadow-xs">
+                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-md bg-white text-[#16834A] font-mono-numeric font-bold text-xs flex items-center justify-center border border-[#16834A]">
                         2
                     </div>
                     <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-6">
@@ -57,7 +57,7 @@
 
                 <!-- Step 3 -->
                 <div class="relative pl-8 md:pl-10">
-                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center border-4 border-white shadow-xs">
+                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-md bg-white text-[#16834A] font-mono-numeric font-bold text-xs flex items-center justify-center border border-[#16834A]">
                         3
                     </div>
                     <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-6">
@@ -75,7 +75,7 @@
 
                 <!-- Step 4 -->
                 <div class="relative pl-8 md:pl-10">
-                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center border-4 border-white shadow-xs">
+                    <div class="absolute -left-3.5 top-0 w-7 h-7 rounded-md bg-white text-[#16834A] font-mono-numeric font-bold text-xs flex items-center justify-center border border-[#16834A]">
                         4
                     </div>
                     <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-6">

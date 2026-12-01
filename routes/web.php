@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DeviceRequestController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Admin\OperationApprovalController;
 use App\Http\Controllers\Admin\RegistrationReviewController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ScheduleController;
+use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterRtRwController;
 use App\Http\Controllers\Public\PublicController;
@@ -30,6 +32,7 @@ Route::get('/peta-sebaran', [PublicController::class, 'gis'])->name('public.cove
 Route::get('/statistik', [PublicController::class, 'stats'])->name('public.stats');
 Route::get('/dampak-lingkungan', [PublicController::class, 'stats'])->name('public.impact');
 Route::get('/berita', [PublicController::class, 'news'])->name('public.news');
+Route::get('/berita/{article:slug}', [PublicController::class, 'articleShow'])->name('public.news.show');
 Route::get('/faq', [PublicController::class, 'faq'])->name('public.faq');
 Route::get('/kontak', [PublicController::class, 'contact'])->name('public.contact');
 Route::get('/chatbot', [PublicController::class, 'chatbotPage'])->name('public.chatbot.page');
@@ -64,6 +67,7 @@ Route::middleware(['auth'])->group(function () {
     // 2. Monitoring & Remote Control (All 4 roles)
     Route::prefix('/admin/monitoring')->name('admin.monitoring.')->group(function () {
         Route::get('/', [MonitoringController::class, 'index'])->name('index');
+        Route::get('/{device}/telemetry', [MonitoringController::class, 'telemetry'])->name('telemetry');
         Route::post('/{device}/request-permission', [MonitoringController::class, 'requestPermission'])->name('request-permission');
         Route::post('/{device}/send-command', [MonitoringController::class, 'sendCommand'])->name('send-command');
     });
@@ -126,9 +130,27 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/{knowledgeDocument}', [KnowledgeBaseController::class, 'destroy'])->name('destroy');
     });
 
+    // 10b. Kelola Cerita & Berita Publik (Master Admin)
+    Route::prefix('/admin/cerita')->name('admin.articles.')->middleware('role:master_admin')->group(function () {
+        Route::get('/', [ArticleController::class, 'index'])->name('index');
+        Route::post('/', [ArticleController::class, 'store'])->name('store');
+        Route::put('/{article}', [ArticleController::class, 'update'])->name('update');
+        Route::delete('/{article}', [ArticleController::class, 'destroy'])->name('destroy');
+    });
+
     // 11. Audit Log Sistem (Master Admin, Admin Kota)
     Route::prefix('/admin/audit-logs')->name('admin.audit-logs.')->middleware('role:master_admin,admin_kota')->group(function () {
         Route::get('/', [AuditLogController::class, 'index'])->name('index');
         Route::post('/verify', [AuditLogController::class, 'verify'])->name('verify');
+    });
+
+    // 12. Manajemen Pengguna & Wilayah (Master Admin, Admin Kota, Admin RT/RW)
+    Route::prefix('/admin/pengguna')->name('admin.users.')->middleware('role:master_admin,admin_kota,admin_rtrw')->group(function () {
+        Route::get('/', [UserManagementController::class, 'index'])->name('index');
+        Route::post('/admin-kota', [UserManagementController::class, 'storeAdminKota'])->name('store-admin-kota');
+        Route::post('/rtrw', [UserManagementController::class, 'storeRtRw'])->name('store-rtrw');
+        Route::post('/operator', [UserManagementController::class, 'storeOperator'])->name('store-operator');
+        Route::put('/{targetUser}', [UserManagementController::class, 'updateUser'])->name('update');
+        Route::delete('/{targetUser}', [UserManagementController::class, 'destroyUser'])->name('destroy');
     });
 });

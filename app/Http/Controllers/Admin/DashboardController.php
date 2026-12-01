@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\Device;
 use App\Models\MaintenanceReport;
 use App\Models\OperationSession;
+use App\Models\SensorReading;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -91,6 +92,13 @@ class DashboardController extends Controller
                 'location' => "RT {$d->neighborhood->rt_number} / RW {$d->neighborhood->rw_number}, " . ($d->neighborhood->village->name ?? ''),
             ])->values();
 
+        // 7. Live sensor readings per device (latest from sensor_readings table)
+        $liveReadings = SensorReading::whereIn('device_id', $deviceIds)
+            ->latest('recorded_at')
+            ->get()
+            ->unique('device_id')
+            ->keyBy('device_id');
+
         return view('admin.dashboard.index', compact(
             'user',
             'totalDevices',
@@ -107,7 +115,9 @@ class DashboardController extends Controller
             'openReportsCount',
             'recentReports',
             'recentActivities',
-            'mapPins'
+            'mapPins',
+            'liveReadings'
         ));
     }
 }
+

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\DeviceHealthStatus;
 use App\Enums\DeviceStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
@@ -9,12 +10,16 @@ use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\OperationPermission;
 use App\Models\Province;
+use App\Models\OperationSession;
 use App\Models\Schedule;
+use App\Models\SensorReading;
 use App\Services\Audit\AuditService;
 use App\Services\IoT\DTOs\DeviceCommandDTO;
 use App\Services\IoT\IoTService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class MonitoringController extends Controller
@@ -90,6 +95,10 @@ class MonitoringController extends Controller
             ? $user->operatedSessions()->with('device')->latest('started_at')->limit(5)->get()
             : collect();
 
+        $latestReading = $selectedDevice
+            ? SensorReading::where('device_id', $selectedDevice->id)->latest('recorded_at')->first()
+            : null;
+
         return view('admin.monitoring.index', compact(
             'user',
             'devices',
@@ -100,36 +109,92 @@ class MonitoringController extends Controller
             'recentCommands',
             'recentSessions',
             'todaySchedules',
-            'myRecentSessions'
+            'myRecentSessions',
+            'latestReading'
         ));
     }
 
     /**
-     * Request control permission (for Admin Kota & Admin Lapangan).
+     * Real-time telemetry JSON endpoint for 5s polling.
+     */
+    public function telemetry(Request $request, Device $device, IoTService $iotService): JsonResponse
+    {
+        $user = $request->user();
+        if ($user->isAdminKota() && (int) $device->city_id !== (int) $user->city_id) {
+            abort(403);
+        }
+        if (($user->isAdminRtRw() || $user->isAdminLapangan()) && (int) $device->neighborhood_id !== (int) $user->neighborhood_id) {
+            abort(403);
+        }
+
+        $reading = $iotService->getDeviceStatus($device);
+        $device->refresh();
+
+        // Get the latest sensor reading from DB (populated by ESP32 ingest)
+        $latestReading = SensorReading::where('device_id', $device->id)
+            ->latest('recorded_at')
+            ->first();
+
+        $sensorStatus = is_array($latestReading?->sensor_status) ? $latestReading->sensor_status : [];
+
+        return response()->json([
+            'device_id'           => $device->id,
+            'device_code'         => $device->device_code,
+            'status'              => $device->current_status->value,
+            'status_label'        => $device->current_status->label(),
+            'health_status'       => $device->health_status->value,
+            'health_label'        => $device->health_status->label(),
+            'connection_status'   => $reading->connectionStatus,
+            'is_simulated'        => $reading->isSimulated,
+            'temperature'         => number_format($reading->temperature, 1, '.', ''),
+            'weight'              => number_format($reading->weight, 2, '.', ''),
+            'timer_remaining_sec' => $latestReading?->timer_remaining_sec ?? $reading->timerRemainingSec ?? 0,
+            'motor_running'       => $latestReading?->motor_running ?? false,
+            'heater_running'      => $latestReading?->heater_running ?? false,
+            'sensor_status'       => $sensorStatus,
+            'system_state'        => $sensorStatus['system_state'] ?? null,
+            'min_temp'            => $reading->minTemperature,
+            'max_temp'            => $reading->maxTemperature,
+            'last_heartbeat'      => $device->last_heartbeat_at ? $device->last_heartbeat_at->diffForHumans() : 'Belum ada data',
+            'last_reading_at'     => $latestReading?->recorded_at?->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Request control permission (for Admin Kota & Operator Lapangan).
      */
     public function requestPermission(Request $request, Device $device): RedirectResponse
     {
         $user = $request->user();
 
+        $targetDevice = $request->filled('device_id')
+            ? Device::findOrFail((int) $request->input('device_id'))
+            : $device;
+
         // Validate regional bounds
-        if ($user->isAdminKota() && (int) $device->city_id !== (int) $user->city_id) {
+        if ($user->isAdminKota() && (int) $targetDevice->city_id !== (int) $user->city_id) {
             abort(403);
         }
-        if ($user->isAdminLapangan() && (int) $device->neighborhood_id !== (int) $user->neighborhood_id) {
+        if ($user->isAdminLapangan() && (int) $targetDevice->neighborhood_id !== (int) $user->neighborhood_id) {
             abort(403);
         }
 
         $validated = $request->validate([
             'action_type' => ['required', 'in:remote_control,run_machine,config_update'],
-            'duration_minutes' => ['required', 'integer', 'min:15', 'max:180'],
+            'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:480'],
+            'custom_duration_minutes' => ['nullable', 'integer', 'min:15', 'max:480'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
+        $duration = ! empty($validated['custom_duration_minutes'])
+            ? (int) $validated['custom_duration_minutes']
+            : (int) ($validated['duration_minutes'] ?? 60);
+
         $permission = OperationPermission::create([
-            'device_id' => $device->id,
+            'device_id' => $targetDevice->id,
             'requester_id' => $user->id,
             'action_type' => $validated['action_type'],
-            'duration_minutes_allowed' => $validated['duration_minutes'],
+            'duration_minutes_allowed' => $duration,
             'status' => 'pending',
             'requested_at' => now(),
             'notes' => $validated['notes'] ?? null,
@@ -137,15 +202,17 @@ class MonitoringController extends Controller
 
         AuditService::record(
             action: 'OPERATION_PERMISSION_REQUESTED',
-            description: "Pengguna {$user->name} mengajukan izin kendali {$validated['action_type']} untuk perangkat {$device->device_code}.",
+            description: "Pengguna {$user->name} mengajukan izin kendali {$validated['action_type']} ({$duration} menit) untuk perangkat {$targetDevice->device_code}.",
             category: 'ACCESS_CONTROL',
             entityType: 'OperationPermission',
             entityId: $permission->id,
-            deviceId: $device->id,
+            deviceId: $targetDevice->id,
             approvalId: $permission->id
         );
 
-        return back()->with('success', 'Permintaan izin kendali telah dikirimkan ke Admin RT/RW pemilik perangkat.');
+        return redirect()
+            ->route('admin.monitoring.index', ['device_id' => $targetDevice->id])
+            ->with('success', "Permintaan izin kendali perangkat {$targetDevice->device_code} ({$duration} menit) telah dikirimkan ke Admin RT/RW.");
     }
 
     /**
@@ -170,6 +237,17 @@ class MonitoringController extends Controller
 
         if (! $canControl) {
             return back()->with('error', 'Akses ditolak: Anda belum memiliki izin kendali aktif dari Admin RT/RW.');
+        }
+
+        // Blokir pengoperasian jika alat berstatus Rusak (CRITICAL / non-HEALTHY)
+        if ($device->health_status !== DeviceHealthStatus::HEALTHY || $device->current_status === DeviceStatus::CRITICAL) {
+            if ($request->input('command_type') !== 'EMERGENCY_STOP' && $request->input('command_type') !== 'POWER_OFF') {
+                return back()->with('error', "Alat {$device->device_code} berstatus RUSAK dan tidak dapat dioperasikan sampai laporan perbaikan diselesaikan.");
+            }
+        }
+
+        if ($request->input('command_type') === 'SET_TEMP_LIMIT' && (float) $request->input('max_temp', 65) > 70) {
+            return back()->with('error', 'Batas suhu atas tidak boleh melebihi 70Â°C! Silakan ubah batas suhu maksimal â‰¤ 70Â°C.');
         }
 
         $validated = $request->validate([
@@ -241,9 +319,56 @@ class MonitoringController extends Controller
                 'response_payload' => json_encode($ack->toArray()),
             ]);
 
-            return back()->with('success', "Instruksi {$validated['command_type']} berhasil dieksekusi ({$ack->message}).");
+            // Auto-create or close OperationSession based on command
+            if ($validated['command_type'] === 'POWER_ON') {
+                $timerMin = $params['timer_minutes'] ?? 240;
+                OperationSession::create([
+                    'session_uuid'            => Str::uuid(),
+                    'device_id'               => $device->id,
+                    'operator_id'             => $user->id,
+                    'initial_weight'          => $device->current_weight ?? 0,
+                    'target_duration_minutes' => $timerMin,
+                    'started_at'              => now(),
+                    'status'                  => 'running',
+                ]);
+            } elseif (in_array($validated['command_type'], ['POWER_OFF', 'EMERGENCY_STOP'])) {
+                $runningSession = OperationSession::where('device_id', $device->id)
+                    ->where('status', 'running')
+                    ->latest('started_at')
+                    ->first();
+
+                if ($runningSession) {
+                    $finalWeight  = $device->current_weight ?? $runningSession->initial_weight;
+                    $reductionKg  = max(0, $runningSession->initial_weight - $finalWeight);
+                    $reductionPct = $runningSession->initial_weight > 0
+                        ? round(($reductionKg / $runningSession->initial_weight) * 100, 2)
+                        : 0;
+                    $durationMin  = (int) now()->diffInMinutes($runningSession->started_at);
+
+                    $runningSession->update([
+                        'ended_at'                => now(),
+                        'final_weight'            => $finalWeight,
+                        'weight_reduction_kg'     => $reductionKg,
+                        'reduction_percentage'    => $reductionPct,
+                        'actual_duration_minutes' => $durationMin,
+                        'status'                  => 'completed',
+                        'notes'                   => $validated['command_type'] === 'EMERGENCY_STOP'
+                            ? 'Dihentikan paksa via EMERGENCY_STOP.'
+                            : null,
+                    ]);
+                }
+            }
+
+            $redirect = back()->with('success', "Instruksi {$validated['command_type']} berhasil dieksekusi ({$ack->message}).");
+            if ($validated['command_type'] === 'POWER_ON') {
+                $redirect->with('power_on_started', $device->device_code);
+            }
+
+            return $redirect;
         }
 
         return back()->with('success', "Instruksi {$validated['command_type']} dimasukkan ke antrean perangkat {$device->device_code}. Menunggu konfirmasi.");
     }
 }
+
+

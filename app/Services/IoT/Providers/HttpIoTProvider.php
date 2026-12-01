@@ -5,13 +5,16 @@ namespace App\Services\IoT\Providers;
 use App\Enums\DeviceHealthStatus;
 use App\Enums\DeviceStatus;
 use App\Models\Device;
+use App\Models\OperationSession;
 use App\Models\SensorReading;
+use App\Models\User;
 use App\Services\IoT\Contracts\IoTProviderInterface;
 use App\Services\IoT\DTOs\CommandAckDTO;
 use App\Services\IoT\DTOs\DeviceCommandDTO;
 use App\Services\IoT\DTOs\TelemetryReadingDTO;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class HttpIoTProvider implements IoTProviderInterface
 {
@@ -38,19 +41,26 @@ class HttpIoTProvider implements IoTProviderInterface
         $maxTemp = $config ? (float) $config->max_temp_limit : 65.0;
 
         if (empty($this->baseUrl)) {
-            // Fallback to latest database state if external endpoint is not yet configured
+            // Mode ESP32 push langsung ke API Laravel: baca dari DB + sensor_readings terbaru
+            $latestReading = SensorReading::where('device_id', $device->id)
+                ->latest('recorded_at')
+                ->first();
+
+            $isOnline = $device->last_heartbeat_at && $device->last_heartbeat_at->diffInMinutes(now()) < 10;
+
             return new TelemetryReadingDTO(
                 deviceId: $device->id,
                 deviceCode: $device->device_code,
                 status: $device->current_status->value,
                 temperature: (float) ($device->current_temperature ?? 0.0),
                 weight: (float) ($device->current_weight ?? 0.0),
-                connectionStatus: $device->last_heartbeat_at && $device->last_heartbeat_at->diffInMinutes(now()) < 10 ? 'online' : 'offline',
-                timerRemainingSec: 0,
+                connectionStatus: $isOnline ? 'online' : 'offline',
+                timerRemainingSec: (int) ($latestReading?->timer_remaining_sec ?? 0),
                 minTemperature: $minTemp,
                 maxTemperature: $maxTemp,
                 lastUpdated: $device->last_heartbeat_at ? $device->last_heartbeat_at->toIso8601String() : now()->toIso8601String(),
-                isSimulated: false
+                isSimulated: false,
+                rawPayload: $latestReading?->sensor_status ?? []
             );
         }
 
@@ -98,12 +108,12 @@ class HttpIoTProvider implements IoTProviderInterface
     public function sendCommand(Device $device, DeviceCommandDTO $command): CommandAckDTO
     {
         if (empty($this->baseUrl)) {
-            // Simulated response when real endpoint URL is unconfigured
+            // Keep command queued so ESP32 can dequeue it on next telemetry poll
             return new CommandAckDTO(
                 commandId: $command->commandId,
                 deviceId: $device->id,
-                status: 'acknowledged',
-                message: 'Perintah berhasil dijadwalkan ke gateway perangkat fisik.',
+                status: 'queued',
+                message: 'Perintah masuk antrean untuk diambil perangkat ESP32 pada polling berikutnya.',
                 executedAt: now()->toIso8601String()
             );
         }
@@ -154,7 +164,9 @@ class HttpIoTProvider implements IoTProviderInterface
         $sensorStatus = $telemetryData['sensor_status'] ?? [];
 
         $status = DeviceStatus::IDLE;
-        if ($motorState || $heaterState) {
+        $systemState = is_array($sensorStatus) ? ($sensorStatus['system_state'] ?? null) : null;
+
+        if ($motorState || $heaterState || in_array($systemState, ['Mulai Proses', 'Proses Berjalan', 'Dijeda'], true)) {
             $status = DeviceStatus::RUNNING;
         }
 
@@ -169,7 +181,10 @@ class HttpIoTProvider implements IoTProviderInterface
         }
 
         $health = DeviceHealthStatus::HEALTHY;
-        if ($temperature < -50 || $temperature > 150 || $weight < 0) {
+        $thermocoupleFault = is_array($sensorStatus) && ($sensorStatus['thermocouple'] ?? 'OK') === 'FAULT';
+        $rtcFault = is_array($sensorStatus) && ($sensorStatus['rtc'] ?? 'OK') === 'FAULT';
+
+        if ($temperature < -50 || $temperature > 150 || $weight < 0 || $thermocoupleFault || $rtcFault) {
             $health = DeviceHealthStatus::SENSOR_FAULT;
         }
 
@@ -181,8 +196,56 @@ class HttpIoTProvider implements IoTProviderInterface
             'last_heartbeat_at' => now(),
         ]);
 
+        // Sinkronkan OperationSession jika proses dimulai/diakhiri langsung dari layar sentuh ESP32
+        $activeSession = OperationSession::where('device_id', $device->id)
+            ->where('status', 'running')
+            ->latest('started_at')
+            ->first();
+
+        if (in_array($systemState, ['Mulai Proses', 'Proses Berjalan'], true) && ! $activeSession) {
+            $operatorId = User::where('neighborhood_id', $device->neighborhood_id)->value('id')
+                ?? $config?->updated_by
+                ?? User::value('id');
+
+            if ($operatorId) {
+                $targetMinutes = $timerRemaining > 0
+                    ? (int) ceil($timerRemaining / 60)
+                    : ($config ? (int) $config->default_timer_minutes : 60);
+
+                $activeSession = OperationSession::create([
+                    'session_uuid' => Str::uuid(),
+                    'device_id' => $device->id,
+                    'operator_id' => $operatorId,
+                    'initial_weight' => $weight,
+                    'target_duration_minutes' => $targetMinutes,
+                    'started_at' => now(),
+                    'status' => 'running',
+                ]);
+            }
+        } elseif (in_array($systemState, ['Selesai', 'Dibatalkan'], true) && $activeSession) {
+            $finalWeight = $weight;
+            $reductionKg = max(0, $activeSession->initial_weight - $finalWeight);
+            $reductionPct = $activeSession->initial_weight > 0
+                ? round(($reductionKg / $activeSession->initial_weight) * 100, 2)
+                : 0;
+            $durationMin = (int) now()->diffInMinutes($activeSession->started_at);
+
+            $activeSession->update([
+                'ended_at' => now(),
+                'final_weight' => $finalWeight,
+                'weight_reduction_kg' => $reductionKg,
+                'reduction_percentage' => $reductionPct,
+                'actual_duration_minutes' => $durationMin,
+                'status' => $systemState === 'Dibatalkan' ? 'stopped_by_user' : 'completed_normally',
+                'failure_reason' => $systemState === 'Dibatalkan'
+                    ? 'Proses dibatalkan dari panel perangkat ESP32.'
+                    : null,
+            ]);
+        }
+
         SensorReading::create([
             'device_id' => $device->id,
+            'operation_session_id' => $activeSession?->id,
             'temperature' => $temperature,
             'weight' => $weight,
             'motor_running' => $motorState,

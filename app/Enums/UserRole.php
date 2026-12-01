@@ -15,7 +15,7 @@ enum UserRole: string
             self::MASTER_ADMIN => 'Master Admin',
             self::ADMIN_KOTA => 'Admin Kota/Kabupaten',
             self::ADMIN_RTRW => 'Admin RT/RW',
-            self::ADMIN_LAPANGAN => 'Admin Lapangan / Petugas',
+            self::ADMIN_LAPANGAN => 'Operator Lapangan',
         };
     }
 }

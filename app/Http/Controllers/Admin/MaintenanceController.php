@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\DeviceHealthStatus;
+use App\Enums\DeviceStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Device;
@@ -49,6 +51,9 @@ class MaintenanceController extends Controller
         $device = Device::findOrFail($validated['device_id']);
 
         // Check regional boundary
+        if ($user->isAdminKota() && (int) $device->city_id !== (int) $user->city_id) {
+            abort(403);
+        }
         if ($user->isAdminLapangan() || $user->isAdminRtRw()) {
             if ((int) $device->neighborhood_id !== (int) $user->neighborhood_id) {
                 abort(403);
@@ -65,21 +70,31 @@ class MaintenanceController extends Controller
             'status' => 'open',
         ]);
 
+        // Otomatis ubah status alat menjadi Rusak / Tidak Dapat Digunakan
+        $healthStatus = in_array($validated['category'], ['sensor_fault', 'scale_inaccurate', 'temperature_abnormal'])
+            ? DeviceHealthStatus::SENSOR_FAULT
+            : DeviceHealthStatus::MECHANICAL_FAULT;
+
+        $device->update([
+            'current_status' => DeviceStatus::CRITICAL,
+            'health_status' => $healthStatus,
+        ]);
+
         AuditLog::record(
             action: 'MAINTENANCE_TICKET_CREATED',
-            description: "Tiket kerusakan {$ticket->ticket_number} untuk {$device->device_code} dibuat oleh {$user->name}.",
+            description: "Tiket kerusakan {$ticket->ticket_number} untuk {$device->device_code} dibuat oleh {$user->name}. Status alat otomatis diubah menjadi Rusak.",
             entityType: 'MaintenanceReport',
             entityId: $ticket->id
         );
 
-        return back()->with('success', "Laporan kerusakan {$ticket->ticket_number} berhasil didaftarkan.");
+        return back()->with('success', "Laporan kerusakan {$ticket->ticket_number} berhasil didaftarkan. Status alat {$device->device_code} otomatis diubah menjadi Rusak.");
     }
 
     public function updateStatus(Request $request, MaintenanceReport $report): RedirectResponse
     {
         $user = $request->user();
 
-        // Only RT/RW Admin, Kota Admin, or Master Admin can update ticket status
+        // Hanya Admin RT/RW, Admin Kota, atau Master Admin yang dapat memperbarui status laporan
         if ($user->isAdminLapangan()) {
             abort(403, 'Hanya Admin RT/RW atau Admin Kota yang dapat memperbarui status laporan.');
         }
@@ -98,6 +113,22 @@ class MaintenanceController extends Controller
         }
 
         $report->save();
+
+        // Jika laporan sudah selesai/diperbaiki dan tidak ada tiket aktif lain, kembalikan status alat ke Siap Pakai (IDLE & HEALTHY)
+        $device = $report->device;
+        if ($device && in_array($validated['status'], ['resolved', 'closed'])) {
+            $hasOtherActiveReports = MaintenanceReport::where('device_id', $device->id)
+                ->where('id', '!=', $report->id)
+                ->whereIn('status', ['open', 'under_review', 'in_progress'])
+                ->exists();
+
+            if (! $hasOtherActiveReports) {
+                $device->update([
+                    'current_status' => DeviceStatus::IDLE,
+                    'health_status' => DeviceHealthStatus::HEALTHY,
+                ]);
+            }
+        }
 
         AuditLog::record(
             action: 'MAINTENANCE_TICKET_UPDATED',

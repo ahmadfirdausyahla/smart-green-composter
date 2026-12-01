@@ -1,12 +1,12 @@
 <x-public-layout title="Tentang Smart Green Composter — ZeroWaste Green">
 
     <!-- Hero Header -->
-    <section class="bg-gradient-to-b from-emerald-50/70 via-white to-white py-16 sm:py-20 border-b border-slate-100">
+    <section class="bg-white py-16 sm:py-20 border-b border-[#E6EBE7]">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 mb-4">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#16834A] mb-3">
                 Inisiatif Lingkungan Berkelanjutan
-            </span>
-            <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            </p>
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-[#17251D] tracking-tight leading-tight">
                 Mewujudkan Lingkungan Bebas Sampah Organik Melalui Desentralisasi Cerdas
             </h1>
             <p class="mt-4 text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">

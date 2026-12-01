@@ -1,12 +1,12 @@
 <x-public-layout title="Teknologi & Fitur — Smart Green Composter">
 
     <!-- Header Section -->
-    <section class="bg-gradient-to-b from-emerald-50/70 via-white to-white py-14 border-b border-slate-100">
+    <section class="bg-white py-14 border-b border-[#E6EBE7]">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 mb-3">
-                Spesifikasi & Arsitektur
-            </span>
-            <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#16834A] mb-3">
+                Spesifikasi &amp; Arsitektur
+            </p>
+            <h1 class="text-3xl font-extrabold text-[#17251D] tracking-tight">
                 Teknologi & Fitur Cerdas
             </h1>
             <p class="mt-3 text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
@@ -54,7 +54,7 @@
                         <p class="text-xs text-slate-600 leading-relaxed mb-3">
                             Modul amplifikasi ADC 24-bit untuk penimbangan sampah awal dan kompos akhir secara otomatis. Menghitung persentase reduksi massa akurat.
                         </p>
-                        <div class="text-[10px] text-slate-400 font-mono-numeric">Kapasitas: Maksimal 50.0 Kg</div>
+                        <div class="text-[10px] text-slate-400 font-mono-numeric">Kapasitas: Maksimal 5 Liter</div>
                     </div>
                 </div>
             </div>

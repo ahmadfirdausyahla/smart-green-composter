@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Public;
 
 use App\Enums\DeviceStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Article;
 use App\Models\Device;
 use App\Models\KnowledgeDocument;
 use App\Models\OperationSession;
@@ -39,13 +40,20 @@ class PublicController extends Controller
                 'location' => "RT {$d->neighborhood->rt_number} / RW {$d->neighborhood->rw_number}, " . ($d->neighborhood->village->name ?? '') . ', ' . ($d->neighborhood->village->district->city->name ?? ''),
             ])->values();
 
+        $latestArticles = Article::published()
+            ->latest('published_at')
+            ->latest()
+            ->limit(3)
+            ->get();
+
         return view('public.home', compact(
             'totalDevices',
             'totalCities',
             'totalInitialWeight',
             'totalReductionKg',
             'avgReductionPct',
-            'devicesForMap'
+            'devicesForMap',
+            'latestArticles'
         ));
     }
 
@@ -127,9 +135,36 @@ class PublicController extends Controller
     /**
      * 7. News & Information Page
      */
-    public function news(): View
+    public function news(Request $request): View
     {
-        return view('public.news');
+        $query = Article::published()->latest('published_at')->latest();
+
+        if ($request->filled('category')) {
+            $query->where('category', $request->input('category'));
+        }
+
+        $articles = $query->paginate(9)->withQueryString();
+        $categories = ['Cerita Komunitas', 'Teknologi IoT', 'Edukasi Warga', 'Pengumuman'];
+
+        return view('public.news', compact('articles', 'categories'));
+    }
+
+    /**
+     * 7b. Single Story / Article Detail Page
+     */
+    public function articleShow(Request $request, Article $article): View
+    {
+        if (! $article->is_published && ! ($request->user() && $request->user()->isMasterAdmin())) {
+            abort(404);
+        }
+
+        $relatedArticles = Article::published()
+            ->where('id', '!=', $article->id)
+            ->latest('published_at')
+            ->limit(3)
+            ->get();
+
+        return view('public.article-show', compact('article', 'relatedArticles'));
     }
 
     /**
