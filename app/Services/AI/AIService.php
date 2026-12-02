@@ -7,6 +7,7 @@ use App\Models\AiMessage;
 use App\Services\AI\Contracts\AIProviderInterface;
 use App\Services\AI\Providers\MockAIProvider;
 use App\Services\AI\Providers\OpenAIAIProvider;
+use App\Services\AI\Providers\OpenRouterAIProvider; // <-- Menggunakan OpenRouter kembali
 use Illuminate\Support\Str;
 
 class AIService
@@ -29,6 +30,7 @@ class AIService
 
         $this->provider = match (strtolower($driver)) {
             'openai' => new OpenAIAIProvider(),
+            'openrouter' => new OpenRouterAIProvider(), // <-- Driver openrouter aktif kembali
             default => new MockAIProvider(),
         };
     }

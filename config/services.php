@@ -44,11 +44,10 @@ return [
     ],
 
     'ai' => [
-        'driver' => env('AI_DRIVER', 'mock'),
-        'api_key' => env('AI_API_KEY', ''),
-        'base_url' => env('AI_BASE_URL', 'https://api.openai.com/v1'),
-        'model' => env('AI_MODEL', 'gpt-4o-mini'),
-        'timeout' => env('AI_TIMEOUT', 30),
+        'driver' => env('AI_DRIVER', 'openrouter'),
+        'api_key' => env('AI_API_KEY'),
+        'base_url' => env('AI_BASE_URL', 'https://openrouter.ai/api/v1'),
+        'model' => env('AI_MODEL', 'google/gemini-2.5-flash-lite:free'),
     ],
 
 ];
